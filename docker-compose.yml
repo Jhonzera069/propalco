@@ -1,0 +1,28 @@
+services:
+  db:
+    image: mysql:8
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_PASS:?defina DB_PASS}
+      MYSQL_DATABASE: propalco
+    volumes: [dbdata:/var/lib/mysql]
+    healthcheck:
+      test: ["CMD","mysqladmin","ping","-h","localhost","-p${DB_PASS}"]
+      interval: 5s
+      retries: 20
+  app:
+    build: .
+    restart: unless-stopped
+    ports: ["3000:3000"]
+    depends_on:
+      db: {condition: service_healthy}
+    environment:
+      PORT: 3000
+      JWT_SECRET: ${JWT_SECRET:?defina JWT_SECRET}
+      DB_HOST: db
+      DB_USER: root
+      DB_PASS: ${DB_PASS}
+      DB_NAME: propalco
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+volumes:
+  dbdata:

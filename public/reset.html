@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Nova senha · Pro Palco</title><meta name="theme-color" content="#0d0d0d"><link rel="icon" href="icon.svg">
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box;margin:0;padding:0;font-family:Roboto,-apple-system,"Segoe UI",sans-serif}
+body{min-height:100vh;min-height:100dvh;background:radial-gradient(circle at 50% 0,#2a2208,#0d0d0d 60%);color:#fff;display:flex;align-items:center;justify-content:center;padding:max(16px,env(safe-area-inset-top)) 16px max(16px,env(safe-area-inset-bottom))}
+.box{width:100%;max-width:400px;background:#1a1a1a;border:1px solid #2c2c2c;border-radius:20px;padding:28px 24px}
+.logo{text-align:center;font-size:26px;font-weight:800;color:#ffb703;margin-bottom:4px}.sub{text-align:center;color:#a6a6a6;font-size:14px;margin-bottom:22px}
+.tabs{display:flex;background:#2c2c2e;border-radius:12px;padding:4px;margin-bottom:18px}
+.tabs button{flex:1;padding:11px;border:0;border-radius:9px;background:none;color:#a6a6a6;font-size:15px;font-weight:600;cursor:pointer}.tabs .on{background:#ffb703;color:#000}
+label{display:block;font-size:12px;color:#a6a6a6;margin:12px 0 4px}
+input{width:100%;padding:14px;background:#2c2c2e;border:1px solid #3a3a3c;border-radius:10px;color:#fff;font-size:16px;outline:none}input:focus{border-color:#ffb703}
+.go{width:100%;margin-top:20px;padding:14px;border:0;border-radius:24px;background:#ffb703;color:#000;font-size:16px;font-weight:700;cursor:pointer;min-height:48px}.go:disabled{opacity:.6}
+.lnk{background:none;border:0;color:#ffb703;margin-top:12px;width:100%;font-size:14px;cursor:pointer;padding:8px}#err.ok{color:#6ee79a}
+#err{color:#ff6b78;font-size:14px;min-height:20px;margin-top:12px;text-align:center}.hide{display:none}
+</style></head><body>
+<form class="box" id="f" novalidate>
+<div class="logo">🎸 Pro Palco</div><div class="sub">Crie uma nova senha</div>
+<label for="p">Nova senha (8 a 72 caracteres)</label><input id="p" type="password" autocomplete="new-password">
+<label for="p2">Repita a senha</label><input id="p2" type="password" autocomplete="new-password">
+<div id="err" role="alert"></div><button class="go" id="go">Salvar nova senha</button><a class="lnk" href="/login.html" style="display:block;text-align:center;text-decoration:none">Ir para o login</a>
+</form>
+<script>
+const $=id=>document.getElementById(id),tk=new URLSearchParams(location.search).get('token')||'';
+$('f').onsubmit=async ev=>{ev.preventDefault();const e=$('err');e.className='';e.textContent='';
+ if(!tk){e.textContent='Link inválido. Peça um novo na tela de login.';return}
+ if($('p').value.length<8){e.textContent='A senha precisa ter ao menos 8 caracteres.';return}
+ if($('p').value!==$('p2').value){e.textContent='As senhas não conferem.';return}
+ $('go').disabled=true;
+ try{const r=await fetch('/api/reset',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:tk,password:$('p').value})});const d=await r.json().catch(()=>({}));
+  if(!r.ok){e.textContent=d.error||'Não foi possível salvar.';$('go').disabled=false;return}
+  e.className='ok';e.textContent='Senha alterada! Redirecionando para o login…';setTimeout(()=>location.href='/login.html',1800)}catch(x){e.textContent='Sem conexão com o servidor.';$('go').disabled=false}};
+</script></body></html>
