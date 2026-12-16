@@ -2,13 +2,40 @@ require('dotenv').config();
 const crypto = require('crypto'), nodemailer = require('nodemailer');
 const express = require('express'), mysql = require('mysql2/promise'), bcrypt = require('bcryptjs'),
   jwt = require('jsonwebtoken'), cookieParser = require('cookie-parser'), path = require('path');
-const { PORT = 3000, JWT_SECRET, DB_HOST = 'localhost', DB_USER = 'root', DB_PASS = '', DB_NAME = 'propalco' } = process.env;
+const {
+  PORT = 3000,
+  JWT_SECRET,
+  DB_HOST = 'localhost',
+  DB_PORT = 3306,
+  DB_USER = 'root',
+  DB_PASS = '',
+  DB_NAME = 'propalco',
+  DB_SSL
+} = process.env;
 const APP_URL = (process.env.APP_URL || 'http://localhost:' + PORT).replace(/\/$/, '');
 const mailer = process.env.SMTP_HOST ? nodemailer.createTransport({ host: process.env.SMTP_HOST, port: +(process.env.SMTP_PORT || 587), secure: process.env.SMTP_SECURE === 'true', auth: process.env.SMTP_USER ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS } : undefined }) : null;
 if (!JWT_SECRET || JWT_SECRET.length < 24) { console.error('Defina JWT_SECRET (24+ caracteres) no arquivo .env'); process.exit(1); }
 if (!/^\w+$/.test(DB_NAME)) { console.error('DB_NAME invalido'); process.exit(1); }
 
-const pool = mysql.createPool({ host: DB_HOST, user: DB_USER, password: DB_PASS, database: DB_NAME, connectionLimit: 10, charset: 'utf8mb4' });
+const sslConfig =
+  DB_SSL === 'true' || DB_HOST.includes('tidbcloud.com')
+    ? { minVersion: 'TLSv1.2', rejectUnauthorized: true }
+    : undefined;
+
+const dbConfig = {
+  host: DB_HOST,
+  port: Number(DB_PORT) || 3306,
+  user: DB_USER,
+  password: DB_PASS,
+  charset: 'utf8mb4',
+  ...(sslConfig ? { ssl: sslConfig } : {})
+};
+
+const pool = mysql.createPool({
+  ...dbConfig,
+  database: DB_NAME,
+  connectionLimit: 10
+});
 const DDL = [
   `CREATE TABLE IF NOT EXISTS users (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, name VARCHAR(80) NOT NULL, email VARCHAR(190) NOT NULL UNIQUE, pass_hash VARCHAR(100) NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
   `CREATE TABLE IF NOT EXISTS app_data (user_id INT UNSIGNED PRIMARY KEY, json LONGTEXT NOT NULL, ts BIGINT NOT NULL DEFAULT 0, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
@@ -25,7 +52,7 @@ DDL.push(
 );
 async function init() {
   try { // cria o banco se o usuario tiver permissao; senao rode schema.sql manualmente
-    const c = await mysql.createConnection({ host: DB_HOST, user: DB_USER, password: DB_PASS });
+    const c = await mysql.createConnection(dbConfig);
     await c.query('CREATE DATABASE IF NOT EXISTS `' + DB_NAME + '` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
     await c.end();
   } catch (e) { console.warn('Aviso: nao foi possivel criar o banco automaticamente:', e.message); }
