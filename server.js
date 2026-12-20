@@ -2,40 +2,15 @@ require('dotenv').config();
 const crypto = require('crypto'), nodemailer = require('nodemailer');
 const express = require('express'), mysql = require('mysql2/promise'), bcrypt = require('bcryptjs'),
   jwt = require('jsonwebtoken'), cookieParser = require('cookie-parser'), path = require('path');
-const {
-  PORT = 3000,
-  JWT_SECRET,
-  DB_HOST = 'localhost',
-  DB_PORT = 3306,
-  DB_USER = 'root',
-  DB_PASS = '',
-  DB_NAME = 'propalco',
-  DB_SSL
-} = process.env;
+const { PORT = 3000, JWT_SECRET, DB_HOST = 'localhost', DB_USER = 'root', DB_PASS = '', DB_NAME = 'propalco' } = process.env;
+const DB_PORT = +(process.env.DB_PORT || 3306);
+const DB_SSL = process.env.DB_SSL === 'true' ? { minVersion: 'TLSv1.2', rejectUnauthorized: true } : undefined; // bancos na nuvem (TiDB, etc.) exigem TLS
 const APP_URL = (process.env.APP_URL || 'http://localhost:' + PORT).replace(/\/$/, '');
 const mailer = process.env.SMTP_HOST ? nodemailer.createTransport({ host: process.env.SMTP_HOST, port: +(process.env.SMTP_PORT || 587), secure: process.env.SMTP_SECURE === 'true', auth: process.env.SMTP_USER ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS } : undefined }) : null;
 if (!JWT_SECRET || JWT_SECRET.length < 24) { console.error('Defina JWT_SECRET (24+ caracteres) no arquivo .env'); process.exit(1); }
 if (!/^\w+$/.test(DB_NAME)) { console.error('DB_NAME invalido'); process.exit(1); }
 
-const sslConfig =
-  DB_SSL === 'true' || DB_HOST.includes('tidbcloud.com')
-    ? { minVersion: 'TLSv1.2', rejectUnauthorized: true }
-    : undefined;
-
-const dbConfig = {
-  host: DB_HOST,
-  port: Number(DB_PORT) || 3306,
-  user: DB_USER,
-  password: DB_PASS,
-  charset: 'utf8mb4',
-  ...(sslConfig ? { ssl: sslConfig } : {})
-};
-
-const pool = mysql.createPool({
-  ...dbConfig,
-  database: DB_NAME,
-  connectionLimit: 10
-});
+const pool = mysql.createPool({ host: DB_HOST, port: DB_PORT, ssl: DB_SSL, user: DB_USER, password: DB_PASS, database: DB_NAME, connectionLimit: 10, charset: 'utf8mb4' });
 const DDL = [
   `CREATE TABLE IF NOT EXISTS users (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, name VARCHAR(80) NOT NULL, email VARCHAR(190) NOT NULL UNIQUE, pass_hash VARCHAR(100) NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
   `CREATE TABLE IF NOT EXISTS app_data (user_id INT UNSIGNED PRIMARY KEY, json LONGTEXT NOT NULL, ts BIGINT NOT NULL DEFAULT 0, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
@@ -52,7 +27,7 @@ DDL.push(
 );
 async function init() {
   try { // cria o banco se o usuario tiver permissao; senao rode schema.sql manualmente
-    const c = await mysql.createConnection(dbConfig);
+    const c = await mysql.createConnection({ host: DB_HOST, port: DB_PORT, ssl: DB_SSL, user: DB_USER, password: DB_PASS });
     await c.query('CREATE DATABASE IF NOT EXISTS `' + DB_NAME + '` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
     await c.end();
   } catch (e) { console.warn('Aviso: nao foi possivel criar o banco automaticamente:', e.message); }
@@ -66,18 +41,33 @@ app.use((req, res, next) => {
   res.set({ 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'same-origin' });
   next();
 });
+// CORS: app Android (Capacitor) chama a API de outra origem. Extras: CORS_ORIGINS="https://a.com,https://b.com"
+const ORIGINS = new Set(['https://localhost', 'http://localhost', 'capacitor://localhost', 'ionic://localhost',
+  ...(process.env.CORS_ORIGINS || '').split(',').map(x => x.trim()).filter(Boolean)]);
+app.use((req, res, next) => {
+  const o = req.headers.origin;
+  if (o && ORIGINS.has(o)) {
+    res.set({ 'Access-Control-Allow-Origin': o, 'Access-Control-Allow-Credentials': 'true', Vary: 'Origin',
+      'Access-Control-Allow-Headers': 'Content-Type, Authorization', 'Access-Control-Allow-Methods': 'GET,POST,PATCH,PUT,DELETE,OPTIONS',
+      'Access-Control-Max-Age': '86400' });
+    if (req.method === 'OPTIONS') return res.sendStatus(204);
+  }
+  next();
+});
 app.use(express.json({ limit: '10mb' })); app.use(cookieParser());
+app.get('/api/ping', (req, res) => res.json({ ok: 1 })); // saude/acordar o servidor (sem login)
 
 // ---- autenticacao (JWT em cookie httpOnly) ----
 const sign = u => jwt.sign({ id: u.id }, JWT_SECRET, { expiresIn: '30d' });
 const setCookie = (res, t) => res.cookie('pp_token', t, { httpOnly: true, sameSite: 'lax', secure: process.env.COOKIE_SECURE === 'true', maxAge: 30 * 864e5, path: '/' });
-const auth = req => { try { return jwt.verify(req.cookies.pp_token, JWT_SECRET); } catch { return null; } };
+const bearer = req => { const m = /^Bearer (.+)$/i.exec(req.headers.authorization || ''); return m ? m[1] : null; };
+const auth = req => { try { return jwt.verify(bearer(req) || req.cookies.pp_token, JWT_SECRET); } catch { return null; } };
 const hits = new Map(); // limite simples: 10 falhas / 15 min por IP
 const blocked = ip => (hits.get(ip) || []).filter(t => Date.now() - t < 9e5).length >= 10;
 const fail = ip => hits.set(ip, [...(hits.get(ip) || []).filter(t => Date.now() - t < 9e5), Date.now()]);
 
 // Qualquer rota fora desta lista exige login; paginas redirecionam, a API devolve 401.
-const PUBLIC = new Set(['/login.html', '/manifest.json', '/icon.svg', '/api/login', '/api/register', '/api/logout', '/api/forgot', '/api/reset', '/reset.html']);
+const PUBLIC = new Set(['/login.html', '/manifest.json', '/icon.svg', '/api/login', '/api/register', '/api/ping', '/pp-core.js', '/api/logout', '/api/forgot', '/api/reset', '/reset.html']);
 app.use((req, res, next) => {
   const a = auth(req);
   if (a && req.path === '/login.html') return res.redirect('/');
@@ -96,7 +86,7 @@ app.post('/api/register', async (req, res) => {
     return res.status(400).json({ error: 'Informe nome, e-mail valido e senha de 8 a 72 caracteres.' });
   try {
     const [r] = await pool.execute('INSERT INTO users(name,email,pass_hash) VALUES(?,?,?)', [n, e, await bcrypt.hash(p, 12)]);
-    setCookie(res, sign({ id: r.insertId })); res.json({ id: r.insertId, name: n, email: e });
+    const t = sign({ id: r.insertId }); setCookie(res, t); res.json({ id: r.insertId, name: n, email: e, token: t });
   } catch (err) {
     if (err.code === 'ER_DUP_ENTRY') return res.status(409).json({ error: 'Este e-mail ja esta cadastrado.' });
     fall(res, err);
@@ -109,7 +99,7 @@ app.post('/api/login', async (req, res) => {
   try {
     const [[u]] = await pool.execute('SELECT id,name,email,pass_hash FROM users WHERE email=?', [e]);
     if (!u || !(await bcrypt.compare(p, u.pass_hash))) { fail(req.ip); return res.status(401).json({ error: 'E-mail ou senha incorretos.' }); }
-    setCookie(res, sign(u)); res.json({ id: u.id, name: u.name, email: u.email });
+    const t = sign(u); setCookie(res, t); res.json({ id: u.id, name: u.name, email: u.email, token: t });
   } catch (err) { fall(res, err); }
 });
 

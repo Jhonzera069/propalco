@@ -37,8 +37,11 @@ Reconhecimento, transposição e renderização de acordes ficam em o bloco "cho
 Entende notação brasileira e internacional: `C#m7`, `Bb7(9)`, `F#m7(b5)`, `A7M`, `C7M(9)`, `E7/9`, `E7(4/9)`, `Ab6/9`, `Bº`, `G7+`, `Bbmaj7`, `Csus4`, `D/F#` etc.
 A grafia (sustenido ou bemol) segue o tom de destino. Linhas como `[Intro] Am  F  C  G` e `Intro: C  G` também são reconhecidas.
 
-## Novidades
-- **Renomear bloco direto**: na tela do repertório, toque no nome do bloco (ou no ✎ ao lado) e digite o novo nome — todas as músicas do bloco mudam de uma vez. Se o nome já existir, os dois blocos são unidos (com confirmação).
-- **PDF do repertório**: 📤 em cada repertório (ou “📤 PDF” dentro dele) gera um PDF com a lista por blocos (tom e BPM) e, se quiser, as cifras completas já no tom escolhido. O PDF guarda os dados num anexo (`propalco.json`); “📥 Importar PDF” (aba Repertórios) recria o repertório como um novo. Só importa PDFs gerados pelo app (e que não foram reeditados/recomprimidos por outro programa).
-- **Tons em pot-pourri**: no campo Tom, escreva `C / D` (aceita `/`, vírgula, `+`). Ao transpor, **todos** os tons mudam (`C / D` +2 → `D / E`). A grafia dos acordes (sustenido/bemol) segue o primeiro tom.
-# propalco
+## Blocos, exportação e pot-pourri
+- **Renomear bloco:** botão ✎ no título do bloco. Renomeia em todas as músicas do bloco; se o nome já existir, oferece juntar.
+- **Exportar / importar repertório:** ⬇ no cartão do repertório (ou "Exportar" na tela de músicas) gera `nome.propalco.json` com cifras, blocos e tons. "⬆ Importar" na tela Repertórios adiciona como novo repertório, sem apagar nada. Também aceita arquivo de backup completo.
+- **Pot-pourri:** cada parte começa com um marcador de seção contendo o tom, por exemplo `[Eu te Seguro - Tom: G]`. O tom mostrado vira `G → D → Em`, a transposição move todas as partes juntas e cada parte usa a grafia (# ou b) do seu próprio tom. Use "🎼 Pot-pourri" na tela de músicas para juntar músicas existentes, ou "+ Parte de pot-pourri" no editor da cifra.
+
+## Tom com vários tons (pot-pourri)
+No campo **Tom** você pode digitar `C / D`, `Dm/Em` ou `G, D e Em`. Ao transpor, todos os tons são ajustados (`C / D` +2 → `D / E`).
+Para trocar o tom no meio da cifra, marque a parte com `[Nome - Tom: D]` ou uma linha `Tom: D`.

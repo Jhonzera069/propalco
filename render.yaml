@@ -1,0 +1,27 @@
+# Blueprint do Render para o servidor Pro Palco (só o app; o MySQL é externo).
+# Preencha DB_HOST, DB_USER, DB_PASS (e DB_PORT/DB_NAME se precisar) no painel do Render.
+services:
+  - type: web
+    name: pro-palco
+    runtime: docker
+    plan: free            # mude para starter se não quiser que o app "durma" após 15 min sem uso
+    healthCheckPath: /api/ping
+    envVars:
+      - key: JWT_SECRET
+        generateValue: true
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: DB_SSL
+        value: "true"
+      - key: DB_PORT
+        value: "4000"
+      - key: DB_NAME
+        value: propalco
+      - key: DB_HOST
+        sync: false
+      - key: DB_USER
+        sync: false
+      - key: DB_PASS
+        sync: false
+      - key: APP_URL
+        sync: false
