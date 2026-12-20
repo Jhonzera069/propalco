@@ -1,0 +1,11 @@
+{
+  "appId": "br.com.propalco.app",
+  "appName": "Pro Palco",
+  "webDir": "www",
+  "backgroundColor": "#0d0d0d",
+  "server": { "androidScheme": "https" },
+  "android": { "allowMixedContent": false },
+  "plugins": {
+    "CapacitorSQLite": { "androidIsEncryption": false }
+  }
+}

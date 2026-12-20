@@ -21,6 +21,7 @@ input{width:100%;padding:14px;background:#2c2c2e;border:1px solid #3a3a3c;border
 <label for="p2">Repita a senha</label><input id="p2" type="password" autocomplete="new-password">
 <div id="err" role="alert"></div><button class="go" id="go">Salvar nova senha</button><a class="lnk" href="/login.html" style="display:block;text-align:center;text-decoration:none">Ir para o login</a>
 </form>
+<script src="pp-core.js"></script>
 <script>
 const $=id=>document.getElementById(id),tk=new URLSearchParams(location.search).get('token')||'';
 $('f').onsubmit=async ev=>{ev.preventDefault();const e=$('err');e.className='';e.textContent='';
@@ -28,7 +29,7 @@ $('f').onsubmit=async ev=>{ev.preventDefault();const e=$('err');e.className='';e
  if($('p').value.length<8){e.textContent='A senha precisa ter ao menos 8 caracteres.';return}
  if($('p').value!==$('p2').value){e.textContent='As senhas não conferem.';return}
  $('go').disabled=true;
- try{const r=await fetch('/api/reset',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:tk,password:$('p').value})});const d=await r.json().catch(()=>({}));
+ try{const r=await PP.fetch('/api/reset',{method:'POST',headers:{'Content-Type':'application/json'},timeout:60000,body:JSON.stringify({token:tk,password:$('p').value})});const d=await r.json().catch(()=>({}));
   if(!r.ok){e.textContent=d.error||'Não foi possível salvar.';$('go').disabled=false;return}
   e.className='ok';e.textContent='Senha alterada! Redirecionando para o login…';setTimeout(()=>location.href='/login.html',1800)}catch(x){e.textContent='Sem conexão com o servidor.';$('go').disabled=false}};
 </script></body></html>

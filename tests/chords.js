@@ -1,3 +1,4 @@
+/* chords.js — reconhecimento/transposição de acordes (embutido) */
 /* Pro Palco — reconhecimento, transposição e renderização de cifras.
  * Sem dependências: funciona offline e entende a notação brasileira
  * (7M, 7+, 7/9, 6/9, 4, (b5), (4/9), °/º) além da internacional (maj7, sus4, add9, ø).
@@ -80,23 +81,32 @@
     if (SHARP_MAJ.has(maj)) return SHARP;
     return MIXED;
   }
-  // Tom simples ("Am") ou pot-pourri ("C / D", "Dm/Em", "Bb, C"): transpõe TODOS os tons,
-  // mantendo separadores e o que vier depois ("C (capo 2)"). A grafia dos acordes segue o 1º tom.
-  const KEY_TOK = /(^|[^A-Za-z#♯♭])([A-G](?:#|b|♯|♭)?)(m(?!aj)|min)?/g;
   function transposeKey(k, n) {
-    if (!n || !keyInfo(k)) return k;
-    return String(k).replace(KEY_TOK, (all, pre, root, mn) => {
-      const j = (((noteIndex(root) + n) % 12) + 12) % 12;
-      return pre + (mn ? KEY_MIN[j] + 'm' : KEY_MAJ[j]);
-    });
-  }
-  // lista os tons de um campo de tom: "C / D" -> ["C", "D"]
-  function keyList(k) {
-    return String(k || '').split(/\s*[\/,;+&|]\s*|\s+e\s+/).map(x => x.trim()).filter(x => keyInfo(x));
+    const key = keyInfo(k);
+    if (!key || !n) return k;
+    const j = (((key.i + n) % 12) + 12) % 12;
+    const rest = (k || '').trim().replace(/^[A-G](?:#|b|♯|♭)?(?:m(?!aj)|min|-)?/, '');
+    return (key.minor ? KEY_MIN[j] + 'm' : KEY_MAJ[j]) + rest;
   }
   function targetKey(k, n) {
     const key = keyInfo(k);
     return key ? { i: (((key.i + n) % 12) + 12) % 12, minor: key.minor } : null;
+  }
+
+  // campo "Tom" com vários tons (pot-pourri): "C / D", "Dm/Em", "G, D e Em"
+  const KEYTOK = /([A-G](?:#|b|♯|♭)?(?:m(?!aj)|min)?)(?![A-Za-z0-9#♯♭])/g;
+  function splitKeys(k) {
+    k = String(k || '').trim();
+    const rest = k.replace(KEYTOK, '').replace(/\be\b/gi, '');
+    if (!k || /[^\s\/,;&+→>\-–—]/.test(rest)) { const one = keyInfo(k); return one ? [k] : []; }
+    return (k.match(KEYTOK) || []);
+  }
+  // transpõe cada tom mantendo os separadores digitados
+  function transposeKeys(k, n) {
+    if (!n) return k;
+    const ks = splitKeys(k);
+    if (ks.length < 2) return transposeKey(k, n);
+    return String(k).trim().replace(KEYTOK, m => transposeKey(m, n));
   }
 
   /* ---------- transposição ---------- */
@@ -197,6 +207,24 @@
     return lyr.trim() ? chordsHtml + '\n' + esc(lyr) : chordsHtml;
   }
 
+  // "[Eu te Seguro - Tom: D]" ou linha "Tom: D" marcam o tom da parte seguinte (pot-pourri)
+  const TOMRE = /(\btom\s*:?\s*)([A-G](?:#|b|♯|♭)?(?:m(?!aj)|min)?)(?![A-Za-z0-9])/i;
+  function norm(text) {
+    return String(text).replace(/[\u200b-\u200d\u2060\ufeff\u00ad]/g, '').replace(/[\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]/g, ' ').replace(/\t/g, '    ');
+  }
+  // lista os tons das partes, na ordem ("G", "D", "Em"); repetidos seguidos são unidos
+  function partKeys(text) {
+    const out = [];
+    for (const l of norm(text || '').split('\n')) {
+      let k = null;
+      const sec = /^\s*\[([^\]]+)\]/.exec(l);
+      if (sec) { const m = TOMRE.exec(sec[1]); if (m) k = m[2]; }
+      else { const m = /^\s*tom\s*:\s*([A-G](?:#|b|♯|♭)?(?:m(?!aj)|min)?)\s*$/i.exec(l); if (m) k = m[1]; }
+      if (k && out[out.length - 1] !== k) out.push(k);
+    }
+    return out;
+  }
+
   const SECTION = /^(\s*)(\[[^\]]+\])(.*)$/;
   const LABEL = /^(\s*)([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ0-9 .ºª\-]{0,24}:)(\s.*)$/;
 
@@ -204,7 +232,7 @@
   function render(text, n, key, ly) {
     if (!text || !text.trim()) return '<span class="mut">Nenhuma cifra cadastrada. Use “Editar” para adicionar.</span>';
     n = n || 0;
-    text = String(text).replace(/[\u200b-\u200d\u2060\ufeff\u00ad]/g, '').replace(/[\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]/g, ' ').replace(/\t/g, '    ');
+    text = norm(text);
     let k0 = key;
     if (!keyInfo(k0)) { // sem tom válido: usa o primeiro acorde da cifra
       for (const l of text.split('\n')) {
@@ -212,11 +240,14 @@
         if (ps) { const w = ps.filter((p, i) => !(i % 2) && p).map(splitWrap).find(Boolean); if (w) { k0 = w.core; break; } }
       }
     }
-    const table = spellingFor(targetKey(k0, n));
+    let table = spellingFor(targetKey(k0, n));
+    const setPart = k => { table = spellingFor(targetKey(k, n)); };
     const out = text.replace(/\r/g, '').split('\n').map(l => {
       // [Seção] sozinha ou seguida de acordes: "[Intro] Am  F  C  G"
       const s = SECTION.exec(l);
       if (s && !isChord(s[2].slice(1, -1))) {
+        const tm = TOMRE.exec(s[2]);
+        if (tm) { setPart(tm[2]); if (n) s[2] = s[2].replace(TOMRE, (m, p1, k) => p1 + transposeKey(k, n)); }
         const rest = s[3];
         if (!rest.trim()) return s[1] + '<i>' + esc(s[2]) + '</i>';
         const ps = chordTokens(rest);
@@ -230,6 +261,8 @@
       // "Intro: C  G  Am" / "Tom: G"
       const lb = LABEL.exec(l);
       if (lb) {
+        const tk = /^\s*tom\s*:\s*([A-G](?:#|b|♯|♭)?(?:m(?!aj)|min)?)\s*$/i.exec(l);
+        if (tk) setPart(tk[1]);
         const ps = chordTokens(lb[3]);
         if (ps) return ly ? null : lb[1] + '<span class="lbl">' + esc(lb[2]) + '</span>' + renderChordParts(ps, n, table);
       }
@@ -238,5 +271,6 @@
     return ly ? out.replace(/\n{3,}/g, '\n\n') : out;
   }
 
-  return { parse, isChord, transpose, transposeKey, keyList, keyInfo, spellingFor, targetKey, render, chordTokens, SHARP, FLAT, MIXED };
+  return { splitKeys, transposeKeys, partKeys, norm, parse, isChord, transpose, transposeKey, keyInfo, spellingFor, targetKey, render, chordTokens, SHARP, FLAT, MIXED };
 });
+

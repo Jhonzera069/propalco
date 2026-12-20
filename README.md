@@ -31,3 +31,17 @@ Na tela de login, “Esqueci minha senha” envia um link (válido por 1 hora, u
 - Para enviar e-mails de verdade, preencha `SMTP_*` e `APP_URL` no `.env` (Gmail: senha de app; ou Brevo, Mailgun, etc.).
 - Sem SMTP configurado, o link aparece no **console do servidor** (útil para testar no seu computador).
 - Tabelas novas: `docs` (relatórios, lixeira e versões de músicas) e `password_resets`. Colunas novas: `songs.sg` (tom por cantor) e `shows.fin` (financeiro).
+
+## Cifras (embutido no index.html)
+Reconhecimento, transposição e renderização de acordes ficam em o bloco "chords.js" embutido em `public/index.html` (cópia para testes em `tests/chords.js`) (sem dependências, funciona offline).
+Entende notação brasileira e internacional: `C#m7`, `Bb7(9)`, `F#m7(b5)`, `A7M`, `C7M(9)`, `E7/9`, `E7(4/9)`, `Ab6/9`, `Bº`, `G7+`, `Bbmaj7`, `Csus4`, `D/F#` etc.
+A grafia (sustenido ou bemol) segue o tom de destino. Linhas como `[Intro] Am  F  C  G` e `Intro: C  G` também são reconhecidas.
+
+## Blocos, exportação e pot-pourri
+- **Renomear bloco:** botão ✎ no título do bloco. Renomeia em todas as músicas do bloco; se o nome já existir, oferece juntar.
+- **Exportar / importar repertório:** ⬇ no cartão do repertório (ou "Exportar" na tela de músicas) gera `nome.propalco.json` com cifras, blocos e tons. "⬆ Importar" na tela Repertórios adiciona como novo repertório, sem apagar nada. Também aceita arquivo de backup completo.
+- **Pot-pourri:** cada parte começa com um marcador de seção contendo o tom, por exemplo `[Eu te Seguro - Tom: G]`. O tom mostrado vira `G → D → Em`, a transposição move todas as partes juntas e cada parte usa a grafia (# ou b) do seu próprio tom. Use "🎼 Pot-pourri" na tela de músicas para juntar músicas existentes, ou "+ Parte de pot-pourri" no editor da cifra.
+
+## Tom com vários tons (pot-pourri)
+No campo **Tom** você pode digitar `C / D`, `Dm/Em` ou `G, D e Em`. Ao transpor, todos os tons são ajustados (`C / D` +2 → `D / E`).
+Para trocar o tom no meio da cifra, marque a parte com `[Nome - Tom: D]` ou uma linha `Tom: D`.
